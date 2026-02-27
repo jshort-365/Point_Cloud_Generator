@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Terrain — Q-CTRL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<style>
+/* ─── Q-CTRL DESIGN TOKENS ─────────────────────────────────── */
+:root {
+  --violet:        #680CE9;
+  --violet-400:    #896BF5;
+  --violet-300:    #AB8DFB;
+  --violet-200:    #D0BFFF;
+  --violet-800:    #1D073C;
+  --violet-900:    #140529;
+  --black:         #0D0D17;
+  --gray-800:      #11111D;
+  --gray-700:      #171726;
+  --gray-600:      #373753;
+  --gray-500:      #4E4E74;
+  --gray-400:      #73739C;
+  --gray-300:      #9D9DBE;
+  --gray-200:      #D4D4E3;
+  --gray-0:        #F8F8FA;
+  --text-primary:  var(--gray-0);
+  --text-secondary:var(--gray-300);
+  --text-dim:      var(--gray-400);
+  --text-muted:    var(--gray-500);
+  --bg-base:       var(--black);
+  --bg-surface:    var(--gray-800);
+  --border:        var(--gray-600);
+  --border-subtle: #252538;
+  --font-display:  'Satoshi', system-ui, sans-serif;
+  --font-mono:     'Roboto Mono', 'Courier New', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── SCROLLBAR ─────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ─── SIDEBAR ───────────────────────────────────────────────── */
+#sidebar {
+  width: 280px;
+  min-width: 280px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  z-index: 10;
+}
+
+/* ─── HEADER ────────────────────────────────────────────────── */
+.sidebar-header {
+  padding: 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  position: sticky; top: 0; z-index: 2;
+}
+.header-logo { display: flex; align-items: center; margin-bottom: 10px; }
+.header-subtitle { font-family: var(--font-mono); font-size: 9px; font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); }
+
+/* ─── SECTION ───────────────────────────────────────────────── */
+.section { padding: 16px 20px; border-bottom: 1px solid var(--border-subtle); }
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 8px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--violet-400); margin-bottom: 14px;
+  display: flex; align-items: center; gap: 6px;
+}
+.section-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--border-subtle), transparent); }
+
+/* ─── CONTROL ROW ───────────────────────────────────────────── */
+.control-row { margin-bottom: 13px; }
+.control-row:last-child { margin-bottom: 0; }
+.control-label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.control-name-wrap { display: flex; align-items: center; gap: 5px; }
+.control-name { font-family: var(--font-display); font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+.control-val { font-family: var(--font-mono); font-size: 10px; color: var(--violet-300); letter-spacing: 0.05em; min-width: 40px; text-align: right; }
+
+/* ─── TOOLTIP ───────────────────────────────────────────────── */
+.tip-icon {
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  border: 1px solid var(--gray-500);
+  color: var(--gray-500);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: default;
+  flex-shrink: 0;
+  position: relative;
+  user-select: none;
+  line-height: 1;
+}
+.tip-icon:hover { border-color: var(--violet-400); color: var(--violet-300); }
+.tip-icon:hover .tip-text { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.tip-text {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  background: var(--gray-700);
+  border: 1px solid var(--border-subtle);
+  color: var(--gray-200);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.5;
+  padding: 7px 10px;
+  width: 190px;
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  z-index: 999;
+  white-space: normal;
+  text-align: left;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}
+.tip-text::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--border-subtle);
+}
+
+/* ─── RANGE ─────────────────────────────────────────────────── */
+input[type="range"] {
+  -webkit-appearance: none; width: 100%; height: 2px;
+  background: var(--border); outline: none; cursor: pointer; border-radius: 1px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px;
+  background: var(--gray-0); border: 2px solid var(--violet);
+  border-radius: 50%; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s;
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 3px rgba(104,12,233,0.25);
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--violet) 0%, var(--violet) var(--pct,0%), var(--border) var(--pct,0%));
+  height: 2px; border-radius: 1px;
+}
+
+/* ─── TOGGLE GROUP ──────────────────────────────────────────── */
+.toggle-group { display: flex; gap: 4px; flex-wrap: wrap; }
+.toggle-btn {
+  font-family: var(--font-display); font-size: 10px; font-weight: 500;
+  padding: 5px 10px; background: transparent; border: 1px solid var(--border);
+  color: var(--text-dim); cursor: pointer; border-radius: 3px; transition: all 0.14s;
+}
+.toggle-btn:hover { border-color: var(--violet-400); color: var(--violet-300); background: rgba(104,12,233,0.08); }
+.toggle-btn.active { background: var(--violet); border-color: var(--violet); color: #fff; }
+
+/* ─── ASPECT RATIO SELECTOR ─────────────────────────────────── */
+.ratio-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ratio-btn {
+  flex: 1;
+  min-width: 56px;
+  background: var(--gray-700);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 6px 6px;
+  cursor: pointer;
+  transition: all 0.14s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.ratio-btn:hover { border-color: var(--violet-400); background: rgba(104,12,233,0.1); }
+.ratio-btn.active { border-color: var(--violet); background: rgba(104,12,233,0.18); }
+.ratio-thumb-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+}
+.ratio-thumb {
+  background: transparent;
+  border: 1px solid var(--gray-400);
+  border-radius: 1px;
+  transition: all 0.14s;
+}
+.ratio-btn.active .ratio-thumb { border-color: var(--violet-300); background: rgba(171,141,251,0.12); }
+.ratio-label {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  text-align: center;
+  line-height: 1.3;
+}
+.ratio-btn.active .ratio-label { color: var(--violet-300); }
+.ratio-desc {
+  font-size: 8px;
+  color: var(--gray-500);
+  letter-spacing: 0.04em;
+}
+
+/* ─── COLOR ─────────────────────────────────────────────────── */
+.color-row { display: flex; align-items: center; gap: 10px; }
+.color-swatch { width: 20px; height: 20px; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; position: relative; flex-shrink: 0; transition: border-color 0.14s; }
+.color-swatch:hover { border-color: var(--violet-400); }
+.color-swatch input[type="color"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.color-label { font-size: 11px; font-weight: 500; color: var(--text-secondary); flex: 1; }
+.color-hex { font-family: var(--font-mono); font-size: 9px; color: var(--text-dim); }
+.sep { height: 1px; background: var(--border-subtle); margin: 10px 0; }
+
+/* ─── ACTIONS ───────────────────────────────────────────────── */
+.actions {
+  padding: 14px 20px;
+  display: flex; flex-direction: column; gap: 8px;
+  margin-top: auto; border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  position: sticky; bottom: 0;
+}
+.btn {
+  font-family: var(--font-display); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.03em; padding: 9px 14px; border-radius: 4px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--text-secondary); cursor: pointer; transition: all 0.14s;
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+}
+.btn:hover { border-color: var(--violet-400); color: var(--violet-300); background: rgba(104,12,233,0.08); }
+.btn.primary { background: var(--violet); border-color: var(--violet); color: #fff; }
+.btn.primary:hover { background: var(--violet-400); border-color: var(--violet-400); }
+.btn.full { width: 100%; justify-content: center; }
+
+/* ─── MAIN ──────────────────────────────────────────────────── */
+#main {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #080810;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Canvas wrapper — enforces the chosen aspect ratio */
+#canvas-wrap {
+  position: relative;
+  flex-shrink: 0;
+  /* size set by JS */
+}
+
+canvas {
+  display: block;
+  cursor: grab;
+  /* actual pixel size set by JS */
+}
+canvas:active { cursor: grabbing; }
+
+/* ─── RATIO FRAME OVERLAY ───────────────────────────────────── */
+#ratio-frame {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(104,12,233,0.35);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Corner ticks on the frame */
+#ratio-frame::before, #ratio-frame::after {
+  content: '';
+  position: absolute;
+}
+
+/* ─── HUD ───────────────────────────────────────────────────── */
+.hud {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 9px; font-weight: 300;
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+  pointer-events: none;
+  line-height: 1.9;
+  z-index: 10;
+}
+#hud-tl { top: 14px; left: 16px; }
+#hud-tr { top: 14px; right: 16px; text-align: right; }
+#hud-br { bottom: 14px; right: 16px; text-align: right; }
+#hud-bl { bottom: 14px; left: 16px; }
+
+/* ─── ACCENT LINE ───────────────────────────────────────────── */
+#accent-line {
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--violet), var(--violet-400), transparent);
+  opacity: 0.5; pointer-events: none; z-index: 10;
+}
+
+/* ─── LOADING ───────────────────────────────────────────────── */
+#loading-overlay {
+  position: absolute; inset: 0;
+  background: rgba(13,13,23,0.88);
+  display: none; align-items: center; justify-content: center;
+  flex-direction: column; gap: 16px; z-index: 100;
+}
+#loading-overlay.visible { display: flex; }
+.loading-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--violet-300); }
+.loading-track { width: 180px; height: 2px; background: var(--border); overflow: hidden; border-radius: 1px; }
+.loading-fill { width: 50%; height: 100%; background: linear-gradient(90deg, transparent, var(--violet), var(--violet-300)); animation: sweep 1.1s ease-in-out infinite; }
+@keyframes sweep { 0%{transform:translateX(-100%)} 100%{transform:translateX(220%)} }
+
+/* ─── SHAPE GRID ────────────────────────────────────────────── */
+.shape-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.shape-btn {
+  background: var(--gray-700);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 4px 6px;
+  cursor: pointer;
+  transition: all 0.14s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.shape-btn:hover { border-color: var(--violet-400); background: rgba(104,12,233,0.1); }
+.shape-btn.active { border-color: var(--violet); background: rgba(104,12,233,0.18); }
+.shape-btn svg { display: block; }
+.shape-btn.active svg path,
+.shape-btn.active svg rect,
+.shape-btn.active svg circle,
+.shape-btn.active svg polygon,
+.shape-btn.active svg ellipse { stroke: var(--violet-300); }
+.shape-name {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: var(--text-dim);
+  letter-spacing: 0.05em;
+  text-align: center;
+  line-height: 1;
+}
+.shape-btn.active .shape-name { color: var(--violet-300); }
+
+/* ─── DRAW MODE ─────────────────────────────────────────────── */
+#draw-canvas {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  z-index: 20;
+  display: none;
+  touch-action: none;
+  pointer-events: none;
+}
+#draw-canvas.active { display: block; pointer-events: auto; }
+.draw-toolbar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  gap: 8px;
+  z-index: 30;
+  background: var(--gray-800);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 8px 12px;
+  align-items: center;
+}
+.draw-toolbar.active { display: flex; }
+.draw-hint {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-dim);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.draw-size-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.draw-size-label {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ SIDEBAR ═══════════════════════════════════ -->
+<div id="sidebar">
+
+  <div class="sidebar-header">
+    <div class="header-logo">
+      <div style="height:24px;width:auto;overflow:visible;display:flex;align-items:center">
+        <?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" style="height:26px;width:auto;display:block" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 933.63 250">
+  <defs>
+    <style>
+      .cls-1, .cls-2 {
+        fill: #fff;
+      }
+
+      .cls-1, .cls-3 {
+        opacity: .7;
+      }
+    </style>
+  </defs>
+  <g>
+    <g>
+      <path class="cls-1" d="M124.99,0C88.18,0,58.22,29.95,58.22,66.77c0,17.84,6.95,34.6,19.56,47.22,5.77,5.77,12.42,10.34,19.64,13.62-.5-5.28.52-10.68,3.05-15.5-4.32-2.35-8.34-5.33-11.91-8.9-9.73-9.73-15.09-22.67-15.09-36.43,0-14.21,5.78-27.09,15.11-36.42,9.33-9.33,22.21-15.11,36.42-15.11,13.76,0,26.7,5.36,36.43,15.09,9.73,9.73,15.09,22.67,15.09,36.43,0,19.54-10.93,36.58-27.01,45.31,2.53,4.8,3.56,10.19,3.07,15.47,7.34-3.34,13.97-7.96,19.6-13.59,12.09-12.09,19.58-28.78,19.58-47.19,0-17.84-6.95-34.6-19.56-47.22C159.6,6.95,142.83,0,124.99,0Z"/>
+      <path class="cls-1" d="M118.95,36.61c-19.08,19.08-24.16,46.93-15.27,70.7.54-.65,1.11-1.29,1.73-1.9,3.3-3.3,7.22-5.58,11.39-6.87-5.2-17.54-.89-37.33,12.94-51.15,20.09-20.09,52.78-20.09,72.87,0s20.09,52.78,0,72.87c-13.82,13.82-33.6,18.13-51.14,12.94-1.29,4.17-3.57,8.09-6.87,11.39-.61.61-1.24,1.18-1.89,1.72,23.77,8.89,51.61,3.81,70.69-15.27,26.03-26.03,26.03-68.4,0-94.43-26.03-26.03-68.4-26.04-94.43,0Z"/>
+      <path class="cls-1" d="M36.61,36.62c-26.03,26.03-26.03,68.4,0,94.43,19.08,19.08,46.93,24.16,70.7,15.27-.65-.54-1.29-1.11-1.9-1.73-3.3-3.3-5.58-7.22-6.87-11.39-17.54,5.2-37.33.89-51.15-12.94-20.09-20.09-20.09-52.78,0-72.87,20.09-20.09,52.78-20.09,72.87,0,13.82,13.82,18.13,33.6,12.94,51.14,4.17,1.29,8.09,3.57,11.39,6.87.61.61,1.18,1.24,1.72,1.89,8.89-23.77,3.81-51.61-15.27-70.69-26.03-26.03-68.4-26.04-94.43,0Z"/>
+      <path class="cls-1" d="M112.11,149.53c-2.35,4.32-5.33,8.34-8.9,11.91-9.73,9.73-22.67,15.09-36.43,15.09-28.41,0-51.53-23.11-51.53-51.53,0-13.76,5.36-26.7,15.09-36.43,9.73-9.73,22.67-15.09,36.44-15.09,19.54,0,36.58,10.94,45.31,27.01,4.8-2.53,10.19-3.56,15.47-3.07-10.52-23.09-33.8-39.18-60.78-39.18-17.84,0-34.6,6.95-47.22,19.56C6.95,90.4,0,107.17,0,125.01c0,36.82,29.95,66.77,66.77,66.77,17.84,0,34.6-6.95,47.21-19.56,5.77-5.77,10.34-12.42,13.62-19.64-5.28.5-10.68-.52-15.5-3.05Z"/>
+      <path class="cls-1" d="M144.59,144.59c-3.3,3.3-7.22,5.58-11.39,6.87,5.2,17.54.89,37.33-12.94,51.15-20.09,20.09-52.78,20.09-72.87,0-20.09-20.09-20.09-52.78,0-72.87,13.82-13.82,33.6-18.13,51.14-12.94,1.29-4.17,3.57-8.09,6.87-11.39.61-.61,1.24-1.18,1.89-1.72-23.77-8.89-51.61-3.81-70.69,15.27-26.03,26.03-26.03,68.4,0,94.43,26.03,26.03,68.4,26.03,94.43,0,19.08-19.08,24.16-46.93,15.27-70.7-.54.65-1.11,1.29-1.73,1.9Z"/>
+      <path class="cls-1" d="M149.52,137.91c16.08,8.73,27.02,25.77,27.02,45.31,0,13.76-5.36,26.7-15.09,36.44-9.73,9.73-22.67,15.09-36.43,15.09-28.41,0-51.53-23.11-51.53-51.53,0-13.76,5.36-26.7,15.09-36.43,3.57-3.57,7.58-6.55,11.9-8.9-2.53-4.81-3.55-10.21-3.05-15.5-7.21,3.28-13.86,7.84-19.63,13.61-12.61,12.61-19.56,29.38-19.56,47.21,0,36.82,29.95,66.77,66.77,66.77,17.84,0,34.6-6.95,47.21-19.56,12.61-12.61,19.56-29.38,19.56-47.22,0-26.99-16.1-50.27-39.2-60.79.49,5.28-.53,10.67-3.07,15.47Z"/>
+      <path class="cls-1" d="M142.69,103.69c.65.54,1.29,1.11,1.9,1.73,3.3,3.3,5.58,7.22,6.87,11.39,17.54-5.2,37.33-.89,51.15,12.94,20.09,20.09,20.09,52.78,0,72.87-20.09,20.09-52.78,20.09-72.87,0-13.82-13.82-18.13-33.6-12.94-51.14-4.17-1.29-8.09-3.57-11.39-6.87-.61-.61-1.18-1.24-1.72-1.89-8.89,23.77-3.81,51.61,15.27,70.69,26.03,26.03,68.4,26.03,94.43,0,26.03-26.03,26.03-68.4,0-94.43-19.08-19.08-46.93-24.16-70.7-15.27Z"/>
+      <path class="cls-1" d="M183.23,58.22c-26.99,0-50.27,16.1-60.79,39.2,5.28-.49,10.67.53,15.47,3.07,2.39-4.39,5.39-8.4,8.9-11.91,9.33-9.33,22.21-15.11,36.42-15.11,28.41,0,51.53,23.11,51.53,51.53,0,14.21-5.78,27.09-15.11,36.42-9.33,9.33-22.21,15.11-36.42,15.11-19.54,0-36.58-10.94-45.31-27.01-4.8,2.53-10.19,3.56-15.47,3.07,10.52,23.09,33.8,39.18,60.78,39.18,18.41,0,35.1-7.49,47.19-19.58,12.09-12.09,19.58-28.78,19.58-47.19,0-36.82-29.95-66.77-66.77-66.77Z"/>
+    </g>
+    <g>
+      <path class="cls-1" d="M124.99,45.11c-24.38,0-44.22,19.84-44.22,44.22h0c0,11.81,4.6,22.91,12.95,31.27,1.15,1.15,2.35,2.22,3.6,3.22.24-5.54,2.13-11.02,5.67-15.64-4.51-5.25-6.98-11.86-6.98-18.85h0c0-15.97,13-28.97,28.97-28.97,7.74,0,15.01,3.01,20.49,8.49s8.49,12.75,8.49,20.49c0,6.99-2.47,13.59-6.97,18.84,3.55,4.62,5.44,10.1,5.68,15.64,1.24-1,2.44-2.07,3.59-3.21,8.35-8.35,12.95-19.45,12.95-31.27,0-11.81-4.6-22.91-12.95-31.27-8.35-8.35-19.45-12.95-31.27-12.95Z"/>
+      <path class="cls-1" d="M118.95,68.51c-9.84,9.84-14.05,23.2-12.66,36.07,4.33-3.97,9.61-6.31,15.06-7.03.51-6.66,3.3-13.18,8.38-18.26,11.3-11.3,29.68-11.3,40.97,0,11.3,11.3,11.3,29.68,0,40.97-5.08,5.08-11.59,7.87-18.25,8.38-.72,5.46-3.06,10.74-7.03,15.06,12.86,1.39,26.22-2.83,36.05-12.66,17.24-17.24,17.24-45.29,0-62.53-17.24-17.24-45.29-17.24-62.53,0Z"/>
+      <path class="cls-1" d="M160.67,80.78h0c-13.92,0-26.34,6.47-34.46,16.55,5.53.24,11.01,2.14,15.62,5.68,5.07-4.35,11.65-6.99,18.83-6.99,7.74,0,15.01,3.01,20.49,8.49,5.47,5.47,8.49,12.75,8.49,20.49,0,7.74-3.01,15.01-8.49,20.48-5.47,5.47-12.75,8.49-20.49,8.49-6.99,0-13.59-2.46-18.84-6.97-4.62,3.55-10.1,5.44-15.64,5.68,1,1.24,2.07,2.44,3.21,3.59,8.35,8.35,19.46,12.95,31.27,12.95,11.81,0,22.91-4.6,31.27-12.95,8.35-8.35,12.95-19.45,12.95-31.27,0-11.81-4.6-22.91-12.95-31.27-8.35-8.35-19.45-12.95-31.27-12.95Z"/>
+      <path class="cls-1" d="M145.42,106.29c3.97,4.33,6.31,9.61,7.03,15.06,6.66.51,13.17,3.3,18.26,8.38,11.3,11.3,11.3,29.68,0,40.97-11.3,11.3-29.68,11.3-40.97,0-5.08-5.08-7.87-11.59-8.38-18.25-5.46-.72-10.74-3.06-15.07-7.03-1.39,12.86,2.83,26.22,12.66,36.05,17.24,17.24,45.29,17.24,62.53,0,17.24-17.24,17.24-45.29,0-62.53-9.84-9.84-23.2-14.05-36.07-12.66Z"/>
+      <path class="cls-1" d="M147,141.83c4.51,5.25,6.98,11.86,6.98,18.85,0,15.97-12.99,28.97-28.97,28.97-7.74,0-15.01-3.01-20.49-8.49-5.47-5.47-8.49-12.75-8.49-20.49,0-6.99,2.46-13.59,6.97-18.84-3.55-4.62-5.44-10.1-5.68-15.64-1.24,1-2.44,2.07-3.59,3.21-8.35,8.35-12.95,19.46-12.95,31.27,0,11.81,4.6,22.91,12.95,31.27,8.35,8.35,19.45,12.95,31.27,12.95,12.19,0,23.24-4.96,31.25-12.97,8.01-8.01,12.97-19.06,12.97-31.25h0c0-11.81-4.6-22.91-12.95-31.27-1.15-1.15-2.35-2.22-3.6-3.22-.24,5.54-2.13,11.02-5.67,15.64Z"/>
+      <path class="cls-1" d="M128.64,152.46c-.51,6.66-3.3,13.18-8.38,18.26-11.3,11.3-29.67,11.3-40.97,0-11.3-11.3-11.3-29.67,0-40.97,5.08-5.08,11.59-7.87,18.25-8.38.72-5.46,3.06-10.74,7.03-15.07-12.86-1.39-26.22,2.83-36.05,12.66-17.24,17.24-17.24,45.29,0,62.53,17.24,17.24,45.29,17.24,62.53,0,9.84-9.84,14.05-23.2,12.66-36.07-4.33,3.97-9.61,6.31-15.06,7.03Z"/>
+      <path class="cls-1" d="M108.16,146.99c-5.07,4.35-11.65,6.99-18.83,6.99h0c-15.97,0-28.97-13-28.97-28.97,0-15.97,13-28.97,28.97-28.97,7.18,0,13.76,2.63,18.83,6.98,4.61-3.54,10.08-5.44,15.62-5.69-8.11-10.07-20.54-16.54-34.45-16.54-24.38,0-44.22,19.84-44.22,44.22,0,24.38,19.84,44.22,44.22,44.22h0c12.19,0,23.24-4.96,31.25-12.97,1.13-1.13,2.2-2.33,3.2-3.58-5.53-.24-11.01-2.14-15.62-5.68Z"/>
+      <path class="cls-1" d="M68.51,68.51c-17.24,17.24-17.24,45.29,0,62.53,9.84,9.84,23.2,14.05,36.07,12.66-3.97-4.33-6.31-9.61-7.03-15.06-6.66-.51-13.17-3.3-18.26-8.38-11.3-11.3-11.3-29.68,0-40.97,11.3-11.3,29.67-11.3,40.97,0,5.08,5.08,7.87,11.59,8.38,18.25,5.46.72,10.74,3.06,15.07,7.03,1.39-12.86-2.83-26.22-12.66-36.05-17.24-17.24-45.29-17.24-62.53,0Z"/>
+    </g>
+    <g>
+      <path class="cls-1" d="M97.3,125c0-15.3,12.4-27.7,27.7-27.7.7,0,1.38.03,2.07.08-8.32-5.12-19.38-4.1-26.59,3.11-4.21,4.21-6.32,9.74-6.32,15.28,0,3.94,1.09,7.87,3.22,11.33-.05-.69-.09-1.39-.09-2.1Z"/>
+      <g class="cls-3">
+        <path class="cls-2" d="M105.41,144.59c-10.82-10.82-10.82-28.36,0-39.18.49-.49,1-.95,1.52-1.4-9.5,2.27-16.6,10.81-16.6,21,0,5.96,2.42,11.36,6.34,15.27,2.78,2.78,6.33,4.79,10.29,5.73-.53-.45-1.04-.92-1.54-1.42Z"/>
+      </g>
+      <g class="cls-3">
+        <path class="cls-2" d="M125,152.7c-15.3,0-27.7-12.4-27.7-27.7,0-.7.03-1.38.08-2.07-5.12,8.32-4.1,19.38,3.11,26.59,4.21,4.21,9.74,6.32,15.28,6.32,3.94,0,7.87-1.09,11.33-3.22-.69.05-1.39.09-2.1.09Z"/>
+      </g>
+      <g class="cls-3">
+        <path class="cls-2" d="M144.59,144.59c-10.82,10.82-28.36,10.82-39.18,0-.49-.49-.95-1-1.4-1.52,2.27,9.5,10.81,16.6,21,16.6,5.96,0,11.36-2.42,15.27-6.34,2.78-2.78,4.79-6.33,5.73-10.29-.45.53-.92,1.04-1.42,1.54Z"/>
+      </g>
+      <g class="cls-3">
+        <path class="cls-2" d="M152.7,125c0,15.3-12.4,27.7-27.7,27.7-.7,0-1.38-.03-2.07-.08,8.32,5.12,19.38,4.1,26.59-3.11,4.21-4.21,6.32-9.74,6.32-15.28,0-3.94-1.09-7.87-3.22-11.33.05.69.09,1.39.09,2.1Z"/>
+      </g>
+      <g class="cls-3">
+        <path class="cls-2" d="M144.59,105.41c10.82,10.82,10.82,28.36,0,39.18-.49.49-1,.95-1.52,1.4,9.5-2.27,16.6-10.81,16.6-21,0-5.96-2.42-11.36-6.34-15.27-2.78-2.78-6.33-4.79-10.29-5.73.53.45,1.04.92,1.54,1.42Z"/>
+      </g>
+      <g class="cls-3">
+        <path class="cls-2" d="M125,97.3c15.3,0,27.7,12.4,27.7,27.7,0,.7-.03,1.38-.08,2.07,5.12-8.32,4.1-19.38-3.11-26.59-4.21-4.21-9.74-6.32-15.28-6.32-3.94,0-7.87,1.09-11.33,3.22.69-.05,1.39-.09,2.1-.09Z"/>
+      </g>
+      <g class="cls-3">
+        <path class="cls-2" d="M105.41,105.41c10.82-10.82,28.36-10.82,39.18,0,.49.49.95,1,1.4,1.52-2.27-9.5-10.81-16.6-21-16.6-5.96,0-11.36,2.42-15.27,6.34-2.78,2.78-4.79,6.33-5.73,10.29.45-.53.92-1.04,1.42-1.54Z"/>
+      </g>
+    </g>
+  </g>
+  <g>
+    <path class="cls-2" d="M412.21,127.63c0,24.94-5.01,39.03-16.23,46.78v.69l18.83-.69v13.41h-63.03c-44.03,0-60.09-14.11-60.09-60.19s16.06-61.56,60.26-61.56,60.26,15.48,60.26,61.56ZM351.95,174.74c34.36,0,43.51-10.66,43.51-47.11s-9.15-48.48-43.51-48.48-43.52,12.2-43.52,48.48,9.15,47.11,43.51,47.11h0Z"/>
+    <path class="cls-2" d="M423.26,121.26h37.54v13.14h-37.54v-13.14Z"/>
+    <path class="cls-2" d="M523.52,187.82c-40.08,0-50.03-26.79-50.03-60.28s9.77-59.95,50.88-59.95h46.42v13.06h-41.11c-29.98,0-39.57,14.25-39.57,46.89s9.25,47.22,38.71,47.22h43.69v13.06h-49Z"/>
+    <path class="cls-2" d="M637.99,187.82v-107.17h-48.48v-13.06h112.89v13.06h-48.48v107.17h-15.94Z"/>
+    <path class="cls-2" d="M717.74,85.8c0-12.88,6.34-18.2,17.64-18.2h55.51c22.1,0,29.12,14.09,29.12,36.41s-6.52,38.31-27.24,38.31h-16.67v.85l46.47,44.66h-21.24l-43.21-42.26c-2.22-2.06-4.46-4.63-4.46-7.55v-2.75c0-3.61,2.57-6.02,7.19-6.02h26.59c14.56,0,15.93-10.65,15.93-25.25s-2.39-23.34-18.51-23.34h-42.65c-5.49,0-8.57,1.71-8.57,8.24v98.93h-15.93v-102.01h.02Z"/>
+    <path class="cls-2" d="M858.94,187.82c-8.74,0-15.25-3.43-15.25-14.43v-105.8h15.93v99.96c0,5.32,1.71,7.21,7.53,7.21h66.47v13.06h-74.68Z"/>
+  </g>
+</svg>
+      </div>
+    </div>
+    <div class="header-subtitle">Point Cloud Generator</div>
+  </div>
+
+  <!-- ── CANVAS RATIO ─────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-label">Canvas Ratio</div>
+    <div class="ratio-grid" id="ratio-grid">
+      <!-- populated by JS -->
+    </div>
+  </div>
+
+  <!-- ── SHAPE MASK ───────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-label">Shape</div>
+
+    <div class="control-row">
+      <div class="control-label"><span class="control-name">Mask</span></div>
+      <div class="shape-grid" id="shape-grid"><!-- populated by JS --></div>
+    </div>
+
+    <div id="draw-controls" style="display:none;margin-top:10px">
+      <div style="margin-bottom:8px;font-family:var(--font-mono);font-size:8px;color:var(--text-dim);letter-spacing:0.08em;text-transform:uppercase;line-height:1.6">
+        Paint your shape — terrain updates when you lift the brush
+      </div>
+      <button class="btn full" style="font-size:9px;padding:7px 8px;margin-bottom:8px" onclick="clearDrawMask()">
+        <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
+          <path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        Clear Drawing
+      </button>
+      <div class="draw-size-row">
+        <span class="draw-size-label">Brush</span>
+        <input type="range" id="brush-size" min="5" max="80" step="1" value="30" oninput="updateBrushSize(this.value)" style="flex:1">
+        <span class="control-val" id="v-brush">30</span>
+      </div>
+    </div>
+
+    <div class="control-row" style="margin-top:12px" id="shape-feather-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Feather</span>
+          <span class="tip-icon">?<span class="tip-text">Softens the mask edge. Low values give a hard cutoff; high values dissolve points gradually toward the boundary.</span></span>
+        </span>
+        <span class="control-val" id="v-maskFeather">0.25</span>
+      </div>
+      <input type="range" id="maskFeather" min="0.0" max="1.0" step="0.01" value="0.25" oninput="updateVal('maskFeather','v-maskFeather',this.value)">
+    </div>
+
+    <div class="control-row" id="shape-scale-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Mask Scale</span>
+          <span class="tip-icon">?<span class="tip-text">Scales the mask shape independently of the terrain. Shrink to crop tightly or expand to reveal more terrain.</span></span>
+        </span>
+        <span class="control-val" id="v-maskScale">0.85</span>
+      </div>
+      <input type="range" id="maskScale" min="0.2" max="1.5" step="0.01" value="0.85" oninput="updateVal('maskScale','v-maskScale',this.value)">
+    </div>
+
+    <div class="control-row" id="shape-rotate-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Mask Rotation</span>
+          <span class="tip-icon">?<span class="tip-text">Rotates the mask shape independently of the terrain orientation.</span></span>
+        </span>
+        <span class="control-val" id="v-maskRotate">0°</span>
+      </div>
+      <input type="range" id="maskRotate" min="-180" max="180" step="1" value="0" oninput="updateMaskRot(this.value)">
+    </div>
+  </div>
+
+  <!-- ── TERRAIN ──────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-label">Terrain</div>
+
+    <div class="control-row">
+      <div class="control-label"><span class="control-name">Preset</span></div>
+      <div class="toggle-group">
+        <button class="toggle-btn active" data-preset="mountain" onclick="setPreset('mountain')">Mountain</button>
+        <button class="toggle-btn" data-preset="valley" onclick="setPreset('valley')">Valley</button>
+        <button class="toggle-btn" data-preset="dunes" onclick="setPreset('dunes')">Dunes</button>
+        <button class="toggle-btn" data-preset="plateau" onclick="setPreset('plateau')">Plateau</button>
+      </div>
+    </div>
+
+    <div class="control-row" style="margin-top:12px">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Scale</span>
+          <span class="tip-icon">?<span class="tip-text">Stretches the overall terrain footprint. Higher values spread the terrain wider across the canvas.</span></span>
+        </span>
+        <span class="control-val" id="v-scale">1.20</span>
+      </div>
+      <input type="range" id="scale" min="0.3" max="3.0" step="0.05" value="1.2" oninput="updateVal('scale','v-scale',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Height</span>
+          <span class="tip-icon">?<span class="tip-text">Controls the vertical amplitude of the terrain. Higher values produce taller peaks and deeper valleys.</span></span>
+        </span>
+        <span class="control-val" id="v-height">1.00</span>
+      </div>
+      <input type="range" id="height" min="0.1" max="4.0" step="0.05" value="1.0" oninput="updateVal('height','v-height',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Sharpness</span>
+          <span class="tip-icon">?<span class="tip-text">Applies a power curve to the terrain height. Low values create gentle rolling hills; high values produce dramatic, angular peaks.</span></span>
+        </span>
+        <span class="control-val" id="v-sharpness">0.50</span>
+      </div>
+      <input type="range" id="sharpness" min="0.0" max="1.0" step="0.01" value="0.5" oninput="updateVal('sharpness','v-sharpness',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Ridge Intensity</span>
+          <span class="tip-icon">?<span class="tip-text">Blends standard noise with ridged noise. Higher values carve sharp mountain ridgelines and eroded edges into the terrain.</span></span>
+        </span>
+        <span class="control-val" id="v-ridges">0.40</span>
+      </div>
+      <input type="range" id="ridges" min="0.0" max="1.0" step="0.01" value="0.4" oninput="updateVal('ridges','v-ridges',this.value)">
+    </div>
+  </div>
+
+  <!-- ── NOISE ────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-label">Noise</div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Noise Scale</span>
+          <span class="tip-icon">?<span class="tip-text">Sets the base frequency of the noise. Low values produce large, broad terrain features. High values create densely packed small features.</span></span>
+        </span>
+        <span class="control-val" id="v-noiseScale">3.5</span>
+      </div>
+      <input type="range" id="noiseScale" min="0.5" max="12" step="0.1" value="3.5" oninput="updateVal('noiseScale','v-noiseScale',this.value,1)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Octaves</span>
+          <span class="tip-icon">?<span class="tip-text">Number of noise layers stacked together. More octaves add finer surface detail and complexity, at a slight performance cost.</span></span>
+        </span>
+        <span class="control-val" id="v-octaves">6</span>
+      </div>
+      <input type="range" id="octaves" min="1" max="10" step="1" value="6" oninput="updateVal('octaves','v-octaves',this.value,0)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Persistence</span>
+          <span class="tip-icon">?<span class="tip-text">Controls how much each successive octave contributes. Low values make fine detail subtle; high values make it as prominent as the base terrain.</span></span>
+        </span>
+        <span class="control-val" id="v-persistence">0.50</span>
+      </div>
+      <input type="range" id="persistence" min="0.1" max="0.9" step="0.01" value="0.5" oninput="updateVal('persistence','v-persistence',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Lacunarity</span>
+          <span class="tip-icon">?<span class="tip-text">How much the frequency multiplies with each octave. Higher values add increasingly fine, tightly-packed detail between larger features.</span></span>
+        </span>
+        <span class="control-val" id="v-lacunarity">2.0</span>
+      </div>
+      <input type="range" id="lacunarity" min="1.2" max="4.0" step="0.1" value="2.0" oninput="updateVal('lacunarity','v-lacunarity',this.value,1)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Domain Warp</span>
+          <span class="tip-icon">?<span class="tip-text">Distorts the noise coordinate space using a second noise pass. Creates organic, flowing terrain distortions — like erosion or wind patterns.</span></span>
+        </span>
+        <span class="control-val" id="v-warp">0.30</span>
+      </div>
+      <input type="range" id="warp" min="0.0" max="1.5" step="0.01" value="0.3" oninput="updateVal('warp','v-warp',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Seed</span>
+          <span class="tip-icon">?<span class="tip-text">The random seed value. Every unique number produces a completely different terrain with the same settings.</span></span>
+        </span>
+        <span class="control-val" id="v-seed">42</span>
+      </div>
+      <input type="range" id="seed" min="1" max="999" step="1" value="42" oninput="updateVal('seed','v-seed',this.value,0)">
+    </div>
+  </div>
+
+  <!-- ── POINT CLOUD ───────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-label">Point Cloud</div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Density</span>
+          <span class="tip-icon">?<span class="tip-text">The resolution of the sample grid. Higher values produce more points and finer detail, but take longer to generate and render.</span></span>
+        </span>
+        <span class="control-val" id="v-density">160</span>
+      </div>
+      <input type="range" id="density" min="30" max="400" step="5" value="160" oninput="updateVal('density','v-density',this.value,0)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Point Size</span>
+          <span class="tip-icon">?<span class="tip-text">Base radius of each rendered point. Points near peaks and the foreground are also slightly larger for natural depth variation.</span></span>
+        </span>
+        <span class="control-val" id="v-ptsize">1.2</span>
+      </div>
+      <input type="range" id="ptsize" min="0.3" max="5.0" step="0.1" value="1.2" oninput="updateVal('ptsize','v-ptsize',this.value,1)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Proximity Cluster</span>
+          <span class="tip-icon">?<span class="tip-text">Biases point placement toward high-elevation areas. High values concentrate points densely at peaks and ridgelines, leaving valleys sparse.</span></span>
+        </span>
+        <span class="control-val" id="v-cluster">0.60</span>
+      </div>
+      <input type="range" id="cluster" min="0.0" max="1.0" step="0.01" value="0.6" oninput="updateVal('cluster','v-cluster',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Scatter</span>
+          <span class="tip-icon">?<span class="tip-text">Adds random positional jitter to each point. Low values keep the grid structure visible; higher values create a more organic, noisy distribution.</span></span>
+        </span>
+        <span class="control-val" id="v-scatter">0.020</span>
+      </div>
+      <input type="range" id="scatter" min="0.0" max="0.15" step="0.002" value="0.02" oninput="updateVal('scatter','v-scatter',this.value,3)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Edge Falloff</span>
+          <span class="tip-icon">?<span class="tip-text">Fades point density toward the edges of the canvas. Higher values produce a tighter, more focused terrain mass with natural-looking boundaries.</span></span>
+        </span>
+        <span class="control-val" id="v-falloff">0.50</span>
+      </div>
+      <input type="range" id="falloff" min="0.0" max="1.0" step="0.01" value="0.5" oninput="updateVal('falloff','v-falloff',this.value)">
+    </div>
+  </div>
+
+  <!-- ── VIEW ─────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-label">View</div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Rotation X</span>
+          <span class="tip-icon">?<span class="tip-text">Tilts the terrain toward or away from you. Lower values (more negative) show the terrain more face-on; values near 0° look straight down.</span></span>
+        </span>
+        <span class="control-val" id="v-rotX">−30°</span>
+      </div>
+      <input type="range" id="rotX" min="-85" max="0" step="1" value="-30" oninput="updateRot('rotX','v-rotX',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Rotation Z</span>
+          <span class="tip-icon">?<span class="tip-text">Rotates the terrain left or right around the vertical axis. Use this to find the most visually compelling angle for ridgelines and peaks.</span></span>
+        </span>
+        <span class="control-val" id="v-rotZ">15°</span>
+      </div>
+      <input type="range" id="rotZ" min="-45" max="45" step="1" value="15" oninput="updateRot('rotZ','v-rotZ',this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Zoom</span>
+          <span class="tip-icon">?<span class="tip-text">Scales the terrain within the canvas frame. Useful for cropping into a specific area or pulling back to reveal the full shape.</span></span>
+        </span>
+        <span class="control-val" id="v-zoom">1.0×</span>
+      </div>
+      <input type="range" id="zoom" min="0.4" max="3.0" step="0.05" value="1.0" oninput="updateZoom(this.value)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Brightness</span>
+          <span class="tip-icon">?<span class="tip-text">Multiplies the opacity of all points. Increase to make the terrain more solid and vivid; decrease for a ghostly, low-contrast appearance.</span></span>
+        </span>
+        <span class="control-val" id="v-brightness">1.0</span>
+      </div>
+      <input type="range" id="brightness" min="0.1" max="3.0" step="0.05" value="1.0" oninput="updateVal('brightness','v-brightness',this.value,1)">
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span class="control-name-wrap">
+          <span class="control-name">Depth Fade</span>
+          <span class="tip-icon">?<span class="tip-text">Reduces the opacity of distant points to simulate atmospheric depth. Higher values make the background fade strongly, increasing the sense of 3D space.</span></span>
+        </span>
+        <span class="control-val" id="v-depthfade">0.70</span>
+      </div>
+      <input type="range" id="depthfade" min="0.0" max="1.0" step="0.01" value="0.7" oninput="updateVal('depthfade','v-depthfade',this.value)">
+    </div>
+  </div>
+
+  <!-- ── COLOR ─────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-label">Color</div>
+    <div class="control-row">
+      <div class="color-row">
+        <div class="color-swatch" id="sw-bg" style="background:#0D0D17"><input type="color" id="color-bg" value="#0D0D17" oninput="updateColor('bg',this.value)"></div>
+        <span class="color-label">Background</span>
+        <span class="color-hex" id="hex-bg">#0D0D17</span>
+      </div>
+    </div>
+    <div class="control-row">
+      <div class="color-row">
+        <div class="color-swatch" id="sw-pt" style="background:#D4D4E3"><input type="color" id="color-pt" value="#D4D4E3" oninput="updateColor('pt',this.value)"></div>
+        <span class="color-label">Peak</span>
+        <span class="color-hex" id="hex-pt">#D4D4E3</span>
+      </div>
+    </div>
+    <div class="control-row">
+      <div class="color-row">
+        <div class="color-swatch" id="sw-low" style="background:#280953"><input type="color" id="color-low" value="#280953" oninput="updateColor('low',this.value)"></div>
+        <span class="color-label">Valley</span>
+        <span class="color-hex" id="hex-low">#280953</span>
+      </div>
+    </div>
+    <div class="sep"></div>
+    <div class="control-row">
+      <div class="control-label"><span class="control-name">Color Preset</span></div>
+      <div class="toggle-group">
+        <button class="toggle-btn active" onclick="applyColorPreset('mono','this')">Mono</button>
+        <button class="toggle-btn" onclick="applyColorPreset('violet','this')">Violet</button>
+        <button class="toggle-btn" onclick="applyColorPreset('teal','this')">Teal</button>
+        <button class="toggle-btn" onclick="applyColorPreset('ember','this')">Ember</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ACTIONS ───────────────────────────────────────────── -->
+  <div class="actions">
+    <div style="display:flex;gap:8px">
+      <button class="btn primary" style="flex:1;justify-content:center" onclick="regenerate()">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+          <path d="M1.5 5A3.5 3.5 0 1 0 5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M5 1.5L3.2 3.2 5 4.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Regenerate
+      </button>
+      <button class="btn" style="padding:9px 10px" title="Random seed" onclick="randomSeed()">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <rect x="1" y="1" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.2"/>
+          <rect x="7" y="1" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.2"/>
+          <rect x="1" y="7" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.2"/>
+          <rect x="7" y="7" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.2"/>
+          <circle cx="3" cy="3" r="0.8" fill="currentColor"/>
+          <circle cx="9" cy="3" r="0.8" fill="currentColor"/>
+          <circle cx="3" cy="9" r="0.8" fill="currentColor"/>
+          <circle cx="9" cy="9" r="0.8" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+    <button class="btn full" onclick="exportSVG()">
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+        <path d="M2 7v2h6V7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        <path d="M5 1v5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        <path d="M3 4l2 2 2-2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Export SVG
+    </button>
+  </div>
+</div>
+
+<!-- ═══════════════ MAIN CANVAS AREA ════════════════════════════ -->
+<div id="main">
+  <div id="accent-line"></div>
+
+  <div id="canvas-wrap">
+    <canvas id="canvas"></canvas>
+    <canvas id="draw-canvas"></canvas>
+    <div id="ratio-frame"></div>
+
+    <div class="hud" id="hud-tl">
+      <span style="color:var(--text-muted)">Points&nbsp;&nbsp;</span><span style="color:var(--gray-300)" id="pc">0</span><br>
+      <span style="color:var(--text-muted)">Seed&nbsp;&nbsp;&nbsp;&nbsp;</span><span style="color:var(--gray-300)" id="hud-seed">42</span>
+    </div>
+
+    <div class="hud" id="hud-tr">
+      <span id="hud-preset" style="color:var(--violet-400);text-transform:uppercase;font-size:8px;letter-spacing:0.15em">Mountain</span><br>
+      <span id="hud-ratio" style="color:var(--text-muted);font-size:8px">1:1</span>
+    </div>
+
+    <div class="hud" id="hud-br">
+      Drag to orbit&nbsp;·&nbsp;Scroll to zoom<br>
+      <span id="render-time" style="color:var(--gray-500)">— ms</span>
+    </div>
+  </div>
+
+  <div id="loading-overlay">
+    <div class="loading-label">Generating terrain…</div>
+    <div class="loading-track"><div class="loading-fill"></div></div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════
+// SHAPE MASK SYSTEM
+// ════════════════════════════════════════════
+
+// Each shape has: id, label, icon SVG, and a sdf(nx,ny,aspect) function
+// nx,ny are normalised coords in [-1,1] space (y), x scaled by aspect
+// Returns distance from shape edge: <0 = inside, >0 = outside
+const SHAPES = [
+  {
+    id:'none', label:'None',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><rect x="2" y="2" width="18" height="18" rx="1" stroke="#4E4E74" stroke-width="1.2" stroke-dasharray="3 2"/></svg>`,
+    sdf:(x,y)=> -1  // always inside
+  },
+  {
+    id:'circle', label:'Circle',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="8" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=> Math.sqrt(x*x+y*y) - 1
+  },
+  {
+    id:'oval', label:'Oval',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><ellipse cx="11" cy="11" rx="9" ry="6" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=> Math.sqrt((x/1.5)*(x/1.5) + y*y) - 1
+  },
+  {
+    id:'diamond', label:'Diamond',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><polygon points="11,2 20,11 11,20 2,11" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=> Math.abs(x)+Math.abs(y) - 1
+  },
+  {
+    id:'triangle', label:'Triangle',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><polygon points="11,2 20,20 2,20" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=>{
+      // equilateral-ish triangle pointing up
+      const k=Math.sqrt(3);
+      const px=Math.abs(x)-1, py=y+1/k;
+      const q=[px,py];
+      const d=Math.max(q[0]*k+q[1], -q[1]);
+      return (d>0?Math.sqrt(d*d):0)*Math.sign(d) - 0.05;
+    }
+  },
+  {
+    id:'hexagon', label:'Hexagon',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><polygon points="11,2 19,6.5 19,15.5 11,20 3,15.5 3,6.5" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=>{
+      const q=[Math.abs(x), Math.abs(y)];
+      return Math.max(q[0]*0.866025+q[1]*0.5, q[1]) - 1;
+    }
+  },
+  {
+    id:'arch', label:'Arch',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M2 18 Q2 4 11 4 Q20 4 20 18" stroke="#73739C" stroke-width="1.2" fill="none"/><line x1="2" y1="18" x2="20" y2="18" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=>{
+      // upper half of ellipse + rectangle base
+      if(y > 0) return Math.max(Math.abs(x)-1, y-0); // below arch base
+      return Math.sqrt((x/1)*(x/1)+(y/1)*(y/1)) - 1;
+    }
+  },
+  {
+    id:'wave', label:'Wave',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M2 8 Q6 3 11 8 Q16 13 20 8" stroke="#73739C" stroke-width="1.2" fill="none"/><path d="M2 14 Q6 9 11 14 Q16 19 20 14" stroke="#73739C" stroke-width="1.2" fill="none"/></svg>`,
+    sdf:(x,y)=>{
+      const wave = Math.sin(x * Math.PI * 1.2) * 0.35;
+      return Math.abs(y - wave) - 0.45;
+    }
+  },
+  {
+    id:'cross', label:'Cross',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><rect x="7" y="2" width="8" height="18" rx="1" stroke="#73739C" stroke-width="1.2"/><rect x="2" y="7" width="18" height="8" rx="1" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=> Math.min(Math.max(Math.abs(x)-0.35, Math.abs(y)-1), Math.max(Math.abs(y)-0.35, Math.abs(x)-1))
+  },
+  {
+    id:'star', label:'Star',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><polygon points="11,2 13.5,8.5 20,9 15,13.5 16.5,20 11,16.5 5.5,20 7,13.5 2,9 8.5,8.5" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=>{
+      const n=5, an=Math.PI/n;
+      const acs=Math.cos(an), asi=Math.sin(an);
+      let a=Math.atan2(y,x)+Math.PI/2;
+      a=Math.abs(((a/an)%2+2)%2-1)*an;
+      const r=Math.sqrt(x*x+y*y);
+      const outer=1.0, inner=0.42;
+      const ra=Math.abs(a-an*0.5)<an*0.5?outer:inner;
+      return r-ra;
+    }
+  },
+  {
+    id:'ring', label:'Ring',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="8" stroke="#73739C" stroke-width="1.2"/><circle cx="11" cy="11" r="4" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:(x,y)=>{
+      const r=Math.sqrt(x*x+y*y);
+      return Math.max(r-1, 0.45-r); // annulus
+    }
+  },
+  {
+    id:'draw', label:'Draw',
+    icon:`<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M4 18 Q8 8 11 6 Q14 4 16 7 Q18 10 14 14 Q10 18 4 18Z" stroke="#73739C" stroke-width="1.2" fill="none"/><circle cx="18" cy="4" r="2" stroke="#73739C" stroke-width="1.2"/></svg>`,
+    sdf:null // handled separately
+  },
+];
+
+let currentShape = SHAPES[0]; // default: none
+let maskRotate = 0;
+let drawMaskData = null; // ImageData or null
+let isDrawing = false;
+let brushSize = 30;
+
+// Build shape grid UI
+function buildShapeGrid(){
+  const grid = document.getElementById('shape-grid');
+  SHAPES.forEach(s => {
+    const btn = document.createElement('button');
+    btn.className = 'shape-btn' + (s.id === 'none' ? ' active' : '');
+    btn.dataset.shape = s.id;
+    btn.innerHTML = s.icon + `<span class="shape-name">${s.label}</span>`;
+    btn.onclick = () => selectShape(s.id);
+    grid.appendChild(btn);
+  });
+}
+
+function selectShape(id){
+  currentShape = SHAPES.find(s => s.id === id);
+  document.querySelectorAll('.shape-btn').forEach(b => b.classList.toggle('active', b.dataset.shape === id));
+
+  const isNone = id === 'none';
+  const isDraw = id === 'draw';
+  document.getElementById('draw-controls').style.display = isDraw ? 'block' : 'none';
+  document.getElementById('shape-feather-row').style.display = isNone ? 'none' : 'block';
+  document.getElementById('shape-scale-row').style.display = (isNone || isDraw) ? 'none' : 'block';
+  document.getElementById('shape-rotate-row').style.display = (isNone || isDraw) ? 'none' : 'block';
+
+  const dc = document.getElementById('draw-canvas');
+  if(isDraw){
+    dc.classList.add('active');
+    resizeDrawCanvas();
+  } else {
+    dc.classList.remove('active');
+  }
+
+  if(!isDraw) scheduleRegen();
+}
+
+function updateMaskRot(v){
+  maskRotate = parseFloat(v);
+  const n = Math.round(Math.abs(maskRotate));
+  document.getElementById('v-maskRotate').textContent = (maskRotate < 0 ? '−' : '') + n + '°';
+  scheduleRegen();
+}
+
+// ─── SHAPE SDF EVALUATION ───────────────────────────────────────
+// Returns mask weight [0..1] for a point at (nx, ny) in [-1..1] space
+function evalMask(nx, ny){
+  if(currentShape.id === 'none') return 1.0;
+  if(currentShape.id === 'draw') return evalDrawMask(nx, ny);
+
+  const s = P.maskScale;
+  const r = maskRotate * Math.PI / 180;
+
+  // Apply inverse rotation
+  const rx =  nx * Math.cos(r) + ny * Math.sin(r);
+  const ry = -nx * Math.sin(r) + ny * Math.cos(r);
+
+  const d = currentShape.sdf(rx / s, ry / s);
+
+  // Feather: convert SDF to weight
+  const feather = Math.max(0.001, P.maskFeather) * 0.5;
+  return Math.max(0, Math.min(1, (-d) / feather));
+}
+
+// ─── DRAW MASK ──────────────────────────────────────────────────
+const drawCanvas = document.getElementById('draw-canvas');
+const drawCtx = drawCanvas.getContext('2d');
+
+function resizeDrawCanvas(){
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  drawCanvas.width = w; drawCanvas.height = h;
+  drawCanvas.style.width = w + 'px';
+  drawCanvas.style.height = h + 'px';
+  if(drawMaskData) restoreDrawMask();
+  else drawCtx.clearRect(0,0,w,h);
+}
+
+function restoreDrawMask(){
+  drawCtx.clearRect(0,0,drawCanvas.width,drawCanvas.height);
+  // re-draw from stored mask (simplified: just clear)
+}
+
+function clearDrawMask(){
+  drawMaskData = null;
+  drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  scheduleRegen();
+}
+
+function applyDrawMask(){
+  // Capture the pixel data as the mask
+  drawMaskData = drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height);
+  // Clear the visible draw canvas — brush marks disappear, terrain rebuilds
+  drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  scheduleRegen();
+}
+
+function evalDrawMask(nx, ny){
+  if(!drawMaskData) return 0;
+  const dw = drawMaskData.width, dh = drawMaskData.height;
+  const px = Math.round((nx * 0.5 + 0.5) * dw);
+  const py = Math.round((ny * 0.5 + 0.5) * dh);
+  if(px < 0 || py < 0 || px >= dw || py >= dh) return 0;
+  const idx = (py * dw + px) * 4;
+  return drawMaskData.data[idx + 3] / 255;
+}
+
+// Draw events
+let drawActive = false;
+
+drawCanvas.addEventListener('pointerdown', e => {
+  drawActive = true;
+  drawAt(e);
+});
+drawCanvas.addEventListener('pointermove', e => {
+  if(!drawActive) return;
+  drawAt(e);
+});
+window.addEventListener('pointerup', () => {
+  if(drawActive && currentShape.id === 'draw'){
+    // Auto-apply as soon as the user lifts the pen — no manual button needed
+    drawActive = false;
+    applyDrawMask();
+  }
+  drawActive = false;
+});
+
+function drawAt(e){
+  const rect = drawCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  // Soft radial gradient brush — looks nicer and feathers naturally
+  const grad = drawCtx.createRadialGradient(x, y, 0, x, y, brushSize);
+  grad.addColorStop(0,   'rgba(171,141,251,0.55)');
+  grad.addColorStop(0.6, 'rgba(104,12,233,0.35)');
+  grad.addColorStop(1,   'rgba(104,12,233,0)');
+  drawCtx.beginPath();
+  drawCtx.arc(x, y, brushSize, 0, Math.PI * 2);
+  drawCtx.fillStyle = grad;
+  drawCtx.fill();
+}
+
+function updateBrushSize(v){
+  brushSize = parseInt(v);
+  document.getElementById('v-brush').textContent = v;
+  const el = document.getElementById('brush-size');
+  updateTrack(el);
+}
+// ════════════════════════════════════════════
+// ASPECT RATIOS
+// ════════════════════════════════════════════
+const RATIOS = [
+  { id:'1:1',   w:1,    h:1,    label:'1:1',    desc:'Square',        exportW:2400 },
+  { id:'4:3',   w:4,    h:3,    label:'4:3',    desc:'Classic',       exportW:2800 },
+  { id:'16:9',  w:16,   h:9,    label:'16:9',   desc:'Widescreen',    exportW:3840 },
+  { id:'2:1',   w:2,    h:1,    label:'2:1',    desc:'Panoramic',     exportW:4000 },
+  { id:'3:1',   w:3,    h:1,    label:'3:1',    desc:'Ultra-wide',    exportW:5400 },
+  { id:'A3',    w:420,  h:297,  label:'A3',     desc:'Landscape',     exportW:4961 },
+];
+
+let currentRatio = RATIOS[0];
+
+function buildRatioGrid() {
+  const grid = document.getElementById('ratio-grid');
+  RATIOS.forEach(r => {
+    const btn = document.createElement('button');
+    btn.className = 'ratio-btn' + (r.id === currentRatio.id ? ' active' : '');
+    btn.dataset.id = r.id;
+    btn.onclick = () => selectRatio(r.id);
+
+    // Calculate thumb dimensions — max 36px wide, min 8px tall
+    const maxW = 36, maxH = 24;
+    const aspect = r.w / r.h;
+    let tw, th;
+    if (aspect >= 1) { tw = maxW; th = Math.max(8, Math.round(maxW / aspect)); }
+    else             { th = maxH; tw = Math.max(8, Math.round(maxH * aspect)); }
+
+    btn.innerHTML = `
+      <div class="ratio-thumb-wrap">
+        <div class="ratio-thumb" style="width:${tw}px;height:${th}px"></div>
+      </div>
+      <div class="ratio-label">${r.label}<br><span class="ratio-desc">${r.desc}</span></div>
+    `;
+    grid.appendChild(btn);
+  });
+}
+
+function selectRatio(id) {
+  currentRatio = RATIOS.find(r => r.id === id);
+  document.querySelectorAll('.ratio-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.id === id));
+  document.getElementById('hud-ratio').textContent = currentRatio.label + ' · ' + currentRatio.desc;
+  resizeCanvas();
+  render();
+}
+
+// ════════════════════════════════════════════
+// PERLIN NOISE
+// ════════════════════════════════════════════
+class Perlin {
+  constructor(seed=1){
+    this.p=new Uint8Array(512);
+    const q=new Uint8Array(256);
+    for(let i=0;i<256;i++) q[i]=i;
+    let n=seed&0xffffffff;
+    for(let i=255;i>0;i--){
+      n=(n*1664525+1013904223)&0xffffffff;
+      const j=(n>>>0)%(i+1);
+      [q[i],q[j]]=[q[j],q[i]];
+    }
+    for(let i=0;i<512;i++) this.p[i]=q[i&255];
+  }
+  f(t){return t*t*t*(t*(t*6-15)+10);}
+  l(a,b,t){return a+t*(b-a);}
+  g(h,x,y){h&=7;return((h&1)?-(h<4?x:y):(h<4?x:y))+((h&2)?-(h<4?y:x):(h<4?y:x));}
+  n2(x,y){
+    const X=Math.floor(x)&255,Y=Math.floor(y)&255;
+    x-=Math.floor(x); y-=Math.floor(y);
+    const u=this.f(x),v=this.f(y);
+    const a=this.p[X]+Y, b=this.p[X+1]+Y;
+    return this.l(
+      this.l(this.g(this.p[a],x,y),   this.g(this.p[b],x-1,y),   u),
+      this.l(this.g(this.p[a+1],x,y-1),this.g(this.p[b+1],x-1,y-1),u),v);
+  }
+  fbm(x,y,oct=6,pers=0.5,lac=2){
+    let h=0,amp=1,freq=1,max=0;
+    for(let i=0;i<oct;i++){h+=this.n2(x*freq,y*freq)*amp;max+=amp;amp*=pers;freq*=lac;}
+    return h/max;
+  }
+}
+
+// ════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════
+const P={
+  preset:'mountain',
+  scale:1.2, height:1.0, sharpness:0.5, ridges:0.4,
+  noiseScale:3.5, octaves:6, persistence:0.5, lacunarity:2.0, warp:0.3, seed:42,
+  density:160, ptsize:1.2, cluster:0.6, scatter:0.02, falloff:0.5,
+  rotX:-30, rotZ:15, zoom:1.0, brightness:1.0, depthfade:0.7,
+  colorBg:'#0D0D17', colorPt:'#D4D4E3', colorLow:'#280953',
+  maskFeather:0.25, maskScale:0.85,
+};
+
+const COLOR_PRESETS={
+  mono:  {colorBg:'#0D0D17', colorPt:'#D4D4E3', colorLow:'#373753'},
+  violet:{colorBg:'#0D0D17', colorPt:'#D0BFFF', colorLow:'#140529'},
+  teal:  {colorBg:'#0D0D17', colorPt:'#4DE0C3', colorLow:'#023129'},
+  ember: {colorBg:'#0D0D17', colorPt:'#FFBA66', colorLow:'#300903'},
+};
+
+const PRESETS={
+  mountain:{noiseScale:3.5,octaves:6,persistence:0.5,lacunarity:2.0,warp:0.3,ridges:0.4,sharpness:0.5,scale:1.2},
+  valley:  {noiseScale:4.0,octaves:5,persistence:0.55,lacunarity:1.8,warp:0.5,ridges:0.1,sharpness:0.2,scale:1.0},
+  dunes:   {noiseScale:2.5,octaves:3,persistence:0.45,lacunarity:2.2,warp:0.6,ridges:0.6,sharpness:0.15,scale:0.8},
+  plateau: {noiseScale:5.0,octaves:7,persistence:0.4,lacunarity:2.4,warp:0.15,ridges:0.2,sharpness:0.9,scale:1.1},
+};
+
+let points=[], pnoise=new Perlin(42);
+
+// ════════════════════════════════════════════
+// SLIDER TRACK FILL
+// ════════════════════════════════════════════
+function updateTrack(el){
+  const pct=((parseFloat(el.value)-parseFloat(el.min))/(parseFloat(el.max)-parseFloat(el.min)))*100;
+  el.style.setProperty('--pct',pct+'%');
+}
+document.querySelectorAll('input[type="range"]').forEach(el=>{
+  updateTrack(el);
+  el.addEventListener('input',()=>updateTrack(el));
+});
+
+// ════════════════════════════════════════════
+// UI HELPERS
+// ════════════════════════════════════════════
+function updateVal(k,lid,v,d=2){
+  P[k]=parseFloat(v);
+  document.getElementById(lid).textContent=parseFloat(v).toFixed(d);
+  scheduleRegen();
+}
+
+function updateRot(k,lid,v){
+  P[k]=parseFloat(v);
+  const n=Math.round(Math.abs(parseFloat(v)));
+  document.getElementById(lid).textContent=(parseFloat(v)<0?'−':'')+n+'°';
+  render();
+}
+
+function updateZoom(v){
+  P.zoom=parseFloat(v);
+  document.getElementById('v-zoom').textContent=parseFloat(v).toFixed(1)+'×';
+  render();
+}
+
+function updateColor(w,hex){
+  if(w==='bg'){P.colorBg=hex;document.getElementById('sw-bg').style.background=hex;document.getElementById('hex-bg').textContent=hex;}
+  if(w==='pt'){P.colorPt=hex;document.getElementById('sw-pt').style.background=hex;document.getElementById('hex-pt').textContent=hex;}
+  if(w==='low'){P.colorLow=hex;document.getElementById('sw-low').style.background=hex;document.getElementById('hex-low').textContent=hex;}
+  scheduleRegen();
+}
+
+function applyColorPreset(name){
+  const cp=COLOR_PRESETS[name]; if(!cp) return;
+  Object.assign(P,cp);
+  document.getElementById('color-bg').value=cp.colorBg; updateColor('bg',cp.colorBg);
+  document.getElementById('color-pt').value=cp.colorPt; updateColor('pt',cp.colorPt);
+  document.getElementById('color-low').value=cp.colorLow; updateColor('low',cp.colorLow);
+  // update toggle active state in the Color section
+  const colorSection = document.querySelector('.section:last-of-type');
+  colorSection.querySelectorAll('.toggle-btn').forEach(b=>
+    b.classList.toggle('active', b.textContent.toLowerCase().trim()===name));
+}
+
+function setPreset(name){
+  const pr=PRESETS[name]; if(!pr) return;
+  Object.assign(P,pr,{preset:name});
+  for(const[k,v] of Object.entries(pr)){
+    const el=document.getElementById(k); if(el){el.value=v;updateTrack(el);}
+    const lbl=document.getElementById('v-'+k); if(lbl) lbl.textContent=Number(v).toFixed(k==='octaves'?0:2);
+  }
+  document.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('active',b.dataset.preset===name));
+  document.getElementById('hud-preset').textContent=name;
+  regenerate();
+}
+
+function randomSeed(){
+  const s=Math.floor(Math.random()*999)+1;
+  P.seed=s;
+  const el=document.getElementById('seed'); el.value=s; updateTrack(el);
+  document.getElementById('v-seed').textContent=s;
+  document.getElementById('hud-seed').textContent=s;
+  regenerate();
+}
+
+let rt=null;
+function scheduleRegen(){clearTimeout(rt);rt=setTimeout(regenerate,45);}
+
+// ════════════════════════════════════════════
+// CANVAS SIZING — respect aspect ratio
+// ════════════════════════════════════════════
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const wrap=document.getElementById('canvas-wrap');
+
+function resizeCanvas(){
+  const main=document.getElementById('main');
+  const mw=main.clientWidth-48;
+  const mh=main.clientHeight-48;
+  const aspect=currentRatio.w/currentRatio.h;
+
+  let cw, ch;
+  if(mw/mh > aspect){
+    ch=mh; cw=Math.round(mh*aspect);
+  } else {
+    cw=mw; ch=Math.round(mw/aspect);
+  }
+
+  // CSS display size
+  wrap.style.width=cw+'px';
+  wrap.style.height=ch+'px';
+
+  // Canvas pixel resolution — use devicePixelRatio for crisp rendering
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=Math.round(cw*dpr);
+  canvas.height=Math.round(ch*dpr);
+  canvas.style.width=cw+'px';
+  canvas.style.height=ch+'px';
+  ctx.scale(dpr,dpr);
+
+  // Store logical size for projection
+  canvas._lw=cw; canvas._lh=ch;
+}
+
+// ════════════════════════════════════════════
+// HEIGHT FUNCTION
+// ════════════════════════════════════════════
+function getHeight(x,y){
+  const wx=pnoise.n2(x*.8+3.7,y*.8+9.2)*P.warp;
+  const wy=pnoise.n2(x*.8+8.1,y*.8+2.4)*P.warp;
+  let h=pnoise.fbm((x+wx)*P.noiseScale,(y+wy)*P.noiseScale,P.octaves,P.persistence,P.lacunarity);
+  if(P.ridges>0){const rn=1-Math.abs(h*2);h=h*(1-P.ridges)+rn*P.ridges;}
+  const sign=h<0?-1:1;
+  h=sign*Math.pow(Math.abs(h),1+(1-P.sharpness)*2);
+  if(P.preset==='mountain'){
+    const d=Math.sqrt(x*x+y*y);
+    h*=Math.max(0,1-d*.35);
+    h=Math.pow(Math.max(0,h+.1),1.2);
+  } else if(P.preset==='valley'){
+    h=h-Math.max(0,.5-Math.sqrt(x*x+y*y)*.25);
+  } else if(P.preset==='dunes'){
+    h=Math.abs(h);
+  } else if(P.preset==='plateau'){
+    h=Math.min(1,Math.max(-.1,h));
+    if(h>.3) h=.3+(h-.3)*.15;
+  }
+  return h*P.height*P.scale*.5;
+}
+
+// ════════════════════════════════════════════
+// GENERATE POINTS
+// ════════════════════════════════════════════
+function generatePoints(){
+  pnoise=new Perlin(P.seed);
+  points=[];
+  const N=P.density, sc=P.scatter, cl=P.cluster, fo=P.falloff;
+  const aspect=currentRatio.w/currentRatio.h;
+  const useShapeMask = currentShape.id !== 'none';
+
+  for(let ix=0;ix<=N;ix++){
+    for(let iy=0;iy<=N;iy++){
+      const x=(ix/N)*2*aspect - aspect;
+      const y=(iy/N)*2-1;
+
+      // Normalise to [-1,1] for mask evaluation
+      const nx = x / aspect;
+      const ny = y;
+
+      let mask;
+      if(useShapeMask){
+        // Shape mask replaces edge falloff entirely
+        mask = evalMask(nx, ny);
+      } else {
+        // Original edge falloff
+        const ed=Math.max(Math.abs(nx),Math.abs(ny));
+        mask=Math.max(0,1-Math.pow(ed,1/Math.max(.01,1-fo)));
+      }
+
+      if(mask <= 0) continue;
+
+      const h=getHeight(x,y);
+      const norm=Math.max(0,Math.min(1,h*.8+.5));
+      const keep=(cl*norm+(1-cl)*.7)*mask*1.2+.05;
+      if(Math.random()>keep) continue;
+
+      points.push({
+        x:x+(Math.random()-.5)*sc*2,
+        y:y+(Math.random()-.5)*sc*2,
+        z:h+(Math.random()-.5)*sc*.3,
+        h:norm,
+        maskW:mask  // store for opacity modulation
+      });
+    }
+  }
+  document.getElementById('pc').textContent=points.length.toLocaleString();
+  document.getElementById('hud-seed').textContent=P.seed;
+}
+
+// ════════════════════════════════════════════
+// RENDER (into logical pixel space)
+// ════════════════════════════════════════════
+function lerpc(c1,c2,t){
+  const r1=parseInt(c1.slice(1,3),16),g1=parseInt(c1.slice(3,5),16),b1=parseInt(c1.slice(5,7),16);
+  const r2=parseInt(c2.slice(1,3),16),g2=parseInt(c2.slice(3,5),16),b2=parseInt(c2.slice(5,7),16);
+  return`rgb(${Math.round(r1+(r2-r1)*t)},${Math.round(g1+(g2-g1)*t)},${Math.round(b1+(b2-b1)*t)})`;
+}
+
+function projectPoints(W, H){
+  const aspect=currentRatio.w/currentRatio.h;
+  const rx=P.rotX*Math.PI/180, rz=P.rotZ*Math.PI/180;
+  // Scale so terrain fills the canvas height regardless of ratio
+  const sc=H*.45*P.zoom;
+  const cx=W/2, cy=H/2;
+
+  return points.map(p=>{
+    const xz=p.x*Math.cos(rz)-p.y*Math.sin(rz);
+    const yz=p.x*Math.sin(rz)+p.y*Math.cos(rz);
+    const yr=yz*Math.cos(rx)-p.z*Math.sin(rx);
+    const zr=yz*Math.sin(rx)+p.z*Math.cos(rx);
+    // x is already in [-aspect,aspect] space so scale evenly
+    return{sx:cx+(xz/aspect)*sc*aspect, sy:cy+yr*sc, zr, h:p.h};
+  });
+}
+
+function render(){
+  const t0=performance.now();
+  const W=canvas._lw||canvas.width, H=canvas._lh||canvas.height;
+  ctx.fillStyle=P.colorBg; ctx.fillRect(0,0,W,H);
+  if(!points.length) return;
+
+  const proj=projectPoints(W,H);
+  proj.sort((a,b)=>b.zr-a.zr);
+  const zMn=proj[proj.length-1].zr, zMx=proj[0].zr, zR=zMx-zMn||1;
+
+  for(const p of proj){
+    const dt=(p.zr-zMn)/zR;
+    const col=lerpc(P.colorLow,P.colorPt,Math.pow(p.h,.65));
+    const baseAlpha=(1-P.depthfade*(1-dt))*P.brightness;
+    const maskW = (p.maskW !== undefined) ? p.maskW : 1;
+    const alpha=Math.min(1,Math.max(0, baseAlpha * maskW));
+    const size=P.ptsize*(.45+p.h*.65)*(.65+dt*.45);
+    ctx.globalAlpha=alpha; ctx.fillStyle=col;
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,size,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  document.getElementById('render-time').textContent=Math.round(performance.now()-t0)+' ms';
+}
+
+function regenerate(){ generatePoints(); render(); }
+
+// ════════════════════════════════════════════
+// SVG EXPORT — renders at export resolution
+// ════════════════════════════════════════════
+function exportSVG(){
+  const EW=currentRatio.exportW;
+  const EH=Math.round(EW*(currentRatio.h/currentRatio.w));
+
+  const proj=projectPoints(EW,EH);
+  proj.sort((a,b)=>b.zr-a.zr);
+  const zMn=proj[proj.length-1].zr, zMx=proj[0].zr, zR=zMx-zMn||1;
+
+  let c='';
+  for(const p of proj){
+    const dt=(p.zr-zMn)/zR;
+    const col=lerpc(P.colorLow,P.colorPt,Math.pow(p.h,.65));
+    const maskW = (p.maskW !== undefined) ? p.maskW : 1;
+    const a=Math.min(1,Math.max(0,(1-P.depthfade*(1-dt))*P.brightness*maskW));
+    // Scale point size proportionally to export resolution
+    const scaleFactor=EW/(canvas._lw||800);
+    const s=P.ptsize*(.45+p.h*.65)*(.65+dt*.45)*scaleFactor;
+    c+=`<circle cx="${p.sx.toFixed(1)}" cy="${p.sy.toFixed(1)}" r="${s.toFixed(2)}" fill="${col}" opacity="${a.toFixed(3)}"/>\n`;
+  }
+
+  const svg=`<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${EW}" height="${EH}" viewBox="0 0 ${EW} ${EH}">
+  <!-- Q-CTRL Terrain Generator | Ratio: ${currentRatio.label} | Preset: ${P.preset} | Seed: ${P.seed} | Export: ${EW}×${EH}px -->
+  <rect width="${EW}" height="${EH}" fill="${P.colorBg}"/>
+  <g id="terrain">
+${c}  </g>
+</svg>`;
+
+  const blob=new Blob([svg],{type:'image/svg+xml'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=`qctrl-terrain-${P.preset}-${currentRatio.label.replace(':','-')}-${P.seed}.svg`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ════════════════════════════════════════════
+// MOUSE / TOUCH
+// ════════════════════════════════════════════
+let drag=false, lx=0, ly=0;
+canvas.addEventListener('mousedown',e=>{drag=true;lx=e.clientX;ly=e.clientY;});
+window.addEventListener('mouseup',()=>drag=false);
+window.addEventListener('mousemove',e=>{
+  if(!drag) return;
+  const dx=e.clientX-lx, dy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+  P.rotZ=Math.max(-45,Math.min(45,P.rotZ+dx*.3));
+  P.rotX=Math.max(-85,Math.min(0,P.rotX+dy*.3));
+  const rz=document.getElementById('rotZ'); rz.value=P.rotZ; updateTrack(rz);
+  const rx=document.getElementById('rotX'); rx.value=P.rotX; updateTrack(rx);
+  document.getElementById('v-rotZ').textContent=(P.rotZ<0?'−':'')+Math.abs(Math.round(P.rotZ))+'°';
+  document.getElementById('v-rotX').textContent=(P.rotX<0?'−':'')+Math.abs(Math.round(P.rotX))+'°';
+  render();
+});
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  P.zoom=Math.max(.4,Math.min(3,P.zoom-e.deltaY*.001));
+  const el=document.getElementById('zoom'); el.value=P.zoom; updateTrack(el);
+  document.getElementById('v-zoom').textContent=P.zoom.toFixed(1)+'×';
+  render();
+},{passive:false});
+
+// ════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════
+function resize(){ resizeCanvas(); if(currentShape.id==='draw') resizeDrawCanvas(); render(); }
+window.addEventListener('resize', resize);
+resizeCanvas();
+buildRatioGrid();
+buildShapeGrid();
+// hide feather/scale/rotate by default (shape=none)
+document.getElementById('shape-feather-row').style.display='none';
+document.getElementById('shape-scale-row').style.display='none';
+document.getElementById('shape-rotate-row').style.display='none';
+document.getElementById('hud-ratio').textContent=currentRatio.label+' · '+currentRatio.desc;
+regenerate();
+</script>
+</body>
+</html>
